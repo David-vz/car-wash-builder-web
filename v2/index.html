@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+	<!-- The page the web build sits in. The engine fills in the words that start with a dollar sign when it exports. -->
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<meta name="theme-color" content="#7fc06f">
+		<title>Car Wash Builder 2</title>
+		<style>
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { background: #7fc06f; overflow: hidden; touch-action: none; }
+#canvas { display: block; }
+#canvas:focus { outline: none; }
+#wait { position: absolute; inset: 0; background: #7fc06f; display: flex; align-items: center; justify-content: center; }
+#road { position: relative; width: min(70vw, 560px); height: 84px; background: #33475b; border: solid #ffcf33; border-width: 9px 0; box-shadow: 0 10px 0 #5f9a52; }
+#arrows { position: absolute; inset: 0; opacity: .55; animation: roll .8s linear infinite;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='52' height='66'%3E%3Cpath d='M12 13l16 20-16 20h12l16-20-16-20z' fill='%238fa3b5'/%3E%3C/svg%3E") repeat-x 0 50%; -webkit-mask: linear-gradient(90deg, transparent, #000 8% 92%, transparent); mask: linear-gradient(90deg, transparent, #000 8% 92%, transparent); }
+@keyframes roll { to { background-position: 52px 50%; } }
+#car { position: absolute; left: 0; bottom: -14px; width: 118px; margin-left: -59px; transition: left .35s ease-out; }
+#tick { position: absolute; right: -38px; top: 50%; width: 64px; margin-top: -32px; }
+#sorry { display: none; box-sizing: border-box; max-width: 34rem; margin: 2rem; padding: 1.2rem 1.5rem; border-radius: 1rem; background: #fff; color: #22344a; font: 1rem/1.4 system-ui, sans-serif; text-align: center; }
+@media (prefers-reduced-motion: reduce) { #arrows { animation: none; } }
+		</style>
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+	</head>
+	<body>
+		<canvas id="canvas"></canvas>
+		<div id="wait" role="progressbar" aria-label="Car Wash Builder 2">
+			<div id="road">
+				<div id="arrows"></div>
+				<svg id="tick" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="28" fill="#178a4c"/><circle cx="32" cy="31" r="28" fill="#23b56a"/><path d="M19 32l9 9 17-19" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+				<svg id="car" viewBox="2 12 60 40" aria-hidden="true"><path d="M4.400 42.800V29.700L11.700 28.200 20.400 15.200H39.200L48 28.200C56.600 29.700 59.500 32.600 59.500 42.800Z" fill="#ff5aa5"/><path d="M17.500 28.200L23.300 19.600H30.600V28.200ZM34.900 28.200V19.600H37.800L43.600 28.200Z" fill="#22344a"/><circle cx="16" cy="43.500" r="7" fill="#22344a"/><circle cx="48" cy="43.500" r="7" fill="#22344a"/><circle cx="16" cy="43.500" r="3" fill="#fff"/><circle cx="48" cy="43.500" r="3" fill="#fff"/></svg>
+			</div>
+			<div id="sorry"></div>
+		</div>
+		<noscript>This game needs JavaScript.</noscript>
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":13790568,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+// Every game on the same address normally shares one store in the browser, and a game that saves throws out what it doesn't know.
+// This one keeps its own, so that it and the first Car Wash Builder can't lose each other's saves.
+GODOT_CONFIG.persistentPaths = ['/userfs/godot/app_userdata/Car Wash Builder 2'];
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const wait = document.getElementById('wait');
+	const car = document.getElementById('car');
+
+	function sorry(err) {
+		console.error(err);
+		document.getElementById('road').style.display = 'none';
+		const box = document.getElementById('sorry');
+		box.style.display = 'block';
+		box.textContent = err instanceof Error ? err.message : String(err || 'Something went wrong.');
+	}
+
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (missing.length !== 0) {
+		sorry('This browser is missing something the game needs: ' + missing.join(', '));
+		return;
+	}
+	engine.startGame({
+		onProgress: function (now, all) {
+			const part = now > 0 && all > 0 ? Math.min(now / all, 1) : 0;
+			car.style.left = (4 + part * 90) + '%';
+			wait.setAttribute('aria-valuenow', Math.round(part * 100));
+		},
+	}).then(function () { wait.remove(); }, sorry);
+}());
+		</script>
+	</body>
+</html>
+
