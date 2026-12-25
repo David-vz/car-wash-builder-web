@@ -87,39 +87,63 @@ body { background: #7fc06f; overflow: hidden; touch-action: none; }
 		}
 		return undefined;
 	});
+	// After every picture the engine asks if the scissors are on. A browser only answers that when the graphics card has caught up with all it was
+	// told so far, so the game stood still for 3 to 6 ms in every frame. The page knows it anyway: it hears when they are switched on and off.
+	instead('enable', (real) => function (what) {
+		this.cuts = this.cuts || what === this.SCISSOR_TEST;
+		return real.call(this, what);
+	});
+	instead('disable', (real) => function (what) {
+		this.cuts = this.cuts && what !== this.SCISSOR_TEST;
+		return real.call(this, what);
+	});
+	instead('getParameter', (real) => function (what) {
+		return what === this.SCISSOR_TEST ? Boolean(this.cuts) : real.call(this, what);
+	});
 }());
 		</script>
 		<script>
 // On GitHub's pages every file counts as new after each release, so a browser would fetch all of it again for one changed line. This keeps the big
 // files by what is in them. tools/export.sh writes their sums in here. Whenever anything about it fails, they simply come the ordinary way.
-const SUMS = {"index.pck": "dedb223ca809dc2a1c92", "index.programs.json": "03baf4eef3088c890594", "index.wasm": "ff9a6dd128625680e561"};
+const SUMS = {"index.pck": "6766a61f7f6c2de24887", "index.programs.json": "96505aa25e2cfd726b25", "index.wasm": "ff9a6dd128625680e561", "music/ending.ogg": "bfdf3bfd547c2ca906cd", "music/title.ogg": "ce52406a26d7b1b09f2f", "music/work_1.ogg": "38a813a3d26413c26926", "music/work_2.ogg": "0c0a0f7210ddc1706ccd", "music/work_3.ogg": "e82e9fadd8cca28a383b", "music/work_4.ogg": "c9cefdc4aef68766644c"};
 (function () {
 	const here = new URL('.', window.location.href).href;
 	const real = window.fetch;
 	const names = window.caches && window.crypto && window.crypto.subtle ? Object.keys(SUMS) : [];
 	const as = (name) => here + name + '?' + SUMS[name];
 	const box = names.length ? window.caches.open('Car Wash Builder 2') : null;
+	const came = new Set(); // What the game starts with, and its first tunes.
+	let going = false;
+	async function keep(name, got) {
+		const bytes = got && got.ok && await got.clone().arrayBuffer();
+		const sum = bytes && Array.from(new Uint8Array(await window.crypto.subtle.digest('SHA-256', bytes)), (n) => n.toString(16).padStart(2, '0')).join('');
+		if (sum && sum.startsWith(SUMS[name])) {
+			await (await box).put(as(name), got);
+		} else {
+			console.warn(name + ' could not be kept.');
+		}
+	}
 	window.fetch = async function (what, how) {
 		const name = names.find((one) => new URL(what.url || what, here).href === here + one);
 		const kept = name && await box.then((b) => b.match(as(name))).catch(() => null);
-		return kept || real.call(window, name ? as(name) : what, how);
+		if (kept || !name) {
+			return kept || real.call(window, what, how);
+		}
+		const got = await real.call(window, as(name), how);
+		if (got.ok && !going) {
+			came.add(name);
+		} else if (got.ok) { // A tune. They come when they are wanted, and some never.
+			keep(name, got.clone()).catch(console.warn);
+		}
+		return got;
 	};
 	// Once the game is going: what came from the net this time is checked and put away, and what older versions left goes.
 	window.keepFiles = async function () {
+		going = true;
 		const b = names.length && await box;
-		for (const name of names) {
-			if (await b.match(as(name))) {
-				continue;
-			}
+		for (const name of came) {
 			// The browser still has it from a moment ago. If it doesn't, the file isn't worth fetching twice.
-			const got = await real.call(window, as(name), { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => null);
-			const bytes = got && got.ok && await got.clone().arrayBuffer();
-			const sum = bytes && Array.from(new Uint8Array(await window.crypto.subtle.digest('SHA-256', bytes)), (n) => n.toString(16).padStart(2, '0')).join('');
-			if (sum && sum.startsWith(SUMS[name])) {
-				await b.put(as(name), got);
-			} else {
-				console.warn(name + ' could not be kept.');
-			}
+			await keep(name, await real.call(window, as(name), { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => null));
 		}
 		for (const old of b ? await b.keys() : []) {
 			if (!names.some((name) => as(name) === old.url)) {
@@ -129,9 +153,39 @@ const SUMS = {"index.pck": "dedb223ca809dc2a1c92", "index.programs.json": "03baf
 	};
 }());
 		</script>
+		<script>
+// Many phones put three or four dots to a point. Nobody sees more than two at arm's length, and the graphics card would have to paint them all:
+// at three it has more than twice the work, and needs twice the memory. Everything the engine asks about the screen goes through this one number.
+(function () {
+	const dots = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+	if (dots && dots.get && dots.configurable) {
+		Object.defineProperty(window, 'devicePixelRatio', { configurable: true, enumerable: true, get: () => Math.min(dots.get.call(window), 2) });
+	}
+}());
+		</script>
+		<script>
+// A browser tells the page about the mouse once a picture, and only where it is by then. On a slow computer a road drawn with a quick stroke lost
+// its corners that way. The browser remembers how the mouse got there, so the engine hears of every spot on the way.
+let touching = 0, spot = { clientX: 0, clientY: 0 };
+for (const what of ['touchstart', 'touchend', 'touchcancel']) window.addEventListener(what, (ev) => { touching = ev.touches.length; }, true);
+window.addEventListener('pointermove', function (ev) {
+	if (ev.isTrusted && touching && ev.pointerType !== 'mouse') { // The engine hears of fingers by their touches, and takes this for a mouse beside them.
+		ev.stopImmediatePropagation();
+	} else if (ev.isTrusted && ev.buttons && ev.getCoalescedEvents) {
+		const how = { bubbles: true, pointerId: ev.pointerId, pointerType: ev.pointerType, buttons: ev.buttons, pressure: ev.pressure,
+			shiftKey: ev.shiftKey, ctrlKey: ev.ctrlKey, altKey: ev.altKey, metaKey: ev.metaKey };
+		for (const on of ev.getCoalescedEvents().slice(0, -1)) { // The last one is this one, and it says how far the mouse went in all.
+			if (Math.abs(on.clientX - spot.clientX) + Math.abs(on.clientY - spot.clientY) < 6) continue; // Some mice say where they are a thousand times a second.
+			spot = on;
+			ev.target.dispatchEvent(new PointerEvent('pointermove', Object.assign({ clientX: on.clientX, clientY: on.clientY }, how)));
+		}
+		spot = ev;
+	}
+}, true);
+		</script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":12776756,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":5367664,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 // Every game on the same address normally shares one store in the browser, and a game that saves throws out what it doesn't know.
 // This one keeps its own, so that it and the first Car Wash Builder can't lose each other's saves.
@@ -165,6 +219,25 @@ const engine = new Engine(GODOT_CONFIG);
 		box.style.display = 'block';
 		box.textContent = err instanceof Error ? err.message : String(err || 'Something went wrong.');
 	}
+
+	// A phone that was asleep, or a graphics driver that started over, takes the picture away for good. The game saves by itself, so the page
+	// simply begins again as soon as somebody looks at it, at most a few seconds back. If that was no use a minute ago, the engine says what is
+	// wrong.
+	document.getElementById('canvas').addEventListener('webglcontextlost', function (ev) {
+		try {
+			if (Date.now() - Number(window.sessionStorage.getItem('again')) < 60000) {
+				return;
+			}
+			window.sessionStorage.setItem('again', Date.now());
+		} catch (err) {
+			return; // Where nothing can be remembered, it could go on for ever.
+		}
+		ev.stopImmediatePropagation(); // The engine would put up a box with a technical sentence.
+		ev.preventDefault();
+		const again = () => document.visibilityState === 'visible' && window.location.reload();
+		document.addEventListener('visibilitychange', again);
+		again();
+	}, true);
 
 	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
 	if (missing.length !== 0) {
