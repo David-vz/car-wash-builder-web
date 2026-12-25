@@ -13,13 +13,18 @@ body { background: #7fc06f; overflow: hidden; touch-action: none; }
 #canvas:focus { outline: none; }
 #wait { position: absolute; inset: 0; background: #7fc06f; display: flex; align-items: center; justify-content: center; }
 #road { position: relative; width: min(70vw, 560px); height: 84px; background: #33475b; border: solid #ffcf33; border-width: 9px 0; box-shadow: 0 10px 0 #5f9a52; }
-#arrows { position: absolute; inset: 0; opacity: .55; animation: roll .8s linear infinite;
-	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='52' height='66'%3E%3Cpath d='M12 13l16 20-16 20h12l16-20-16-20z' fill='%238fa3b5'/%3E%3C/svg%3E") repeat-x 0 50%; -webkit-mask: linear-gradient(90deg, transparent, #000 8% 92%, transparent); mask: linear-gradient(90deg, transparent, #000 8% 92%, transparent); }
-@keyframes roll { to { background-position: 52px 50%; } }
-#car { position: absolute; left: 0; bottom: -14px; width: 118px; margin-left: -59px; transition: left .35s ease-out; }
+#belt { position: absolute; inset: 0; overflow: hidden; opacity: .55; -webkit-mask: linear-gradient(90deg, transparent, #000 8% 92%, transparent); mask: linear-gradient(90deg, transparent, #000 8% 92%, transparent); }
+/* Everything here moves by transform alone. The browser goes on with that by itself while the game is too busy to answer. */
+#arrows { position: absolute; inset: 0 0 0 -52px; animation: roll .8s linear infinite;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='52' height='66'%3E%3Cpath d='M12 13l16 20-16 20h12l16-20-16-20z' fill='%238fa3b5'/%3E%3C/svg%3E") repeat-x 0 50%; }
+@keyframes roll { to { transform: translateX(52px); } }
+#lane { position: absolute; inset: 0; transition: transform .35s ease-out; transform: translateX(4%); }
+#lane.last { transition: transform 14s cubic-bezier(.1, .6, .4, 1); }
+#car { position: absolute; left: 0; bottom: -14px; width: 118px; margin-left: -59px; animation: rattle .4s ease-in-out infinite alternate; }
+@keyframes rattle { to { transform: translateY(-3px); } }
 #tick { position: absolute; right: -38px; top: 50%; width: 64px; margin-top: -32px; }
 #sorry { display: none; box-sizing: border-box; max-width: 34rem; margin: 2rem; padding: 1.2rem 1.5rem; border-radius: 1rem; background: #fff; color: #22344a; font: 1rem/1.4 system-ui, sans-serif; text-align: center; }
-@media (prefers-reduced-motion: reduce) { #arrows { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #arrows, #car { animation: none; } }
 		</style>
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -29,16 +34,104 @@ body { background: #7fc06f; overflow: hidden; touch-action: none; }
 		<canvas id="canvas"></canvas>
 		<div id="wait" role="progressbar" aria-label="Car Wash Builder 2">
 			<div id="road">
-				<div id="arrows"></div>
+				<div id="belt"><div id="arrows"></div></div>
 				<svg id="tick" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="28" fill="#178a4c"/><circle cx="32" cy="31" r="28" fill="#23b56a"/><path d="M19 32l9 9 17-19" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-				<svg id="car" viewBox="2 12 60 40" aria-hidden="true"><path d="M4.400 42.800V29.700L11.700 28.200 20.400 15.200H39.200L48 28.200C56.600 29.700 59.500 32.600 59.500 42.800Z" fill="#ff5aa5"/><path d="M17.500 28.200L23.300 19.600H30.600V28.200ZM34.900 28.200V19.600H37.800L43.600 28.200Z" fill="#22344a"/><circle cx="16" cy="43.500" r="7" fill="#22344a"/><circle cx="48" cy="43.500" r="7" fill="#22344a"/><circle cx="16" cy="43.500" r="3" fill="#fff"/><circle cx="48" cy="43.500" r="3" fill="#fff"/></svg>
+				<div id="lane"><svg id="car" viewBox="2 12 60 40" aria-hidden="true"><path d="M4.400 42.800V29.700L11.700 28.200 20.400 15.200H39.200L48 28.200C56.600 29.700 59.500 32.600 59.500 42.800Z" fill="#ff5aa5"/><path d="M17.500 28.200L23.300 19.600H30.600V28.200ZM34.900 28.200V19.600H37.800L43.600 28.200Z" fill="#22344a"/><circle cx="16" cy="43.500" r="7" fill="#22344a"/><circle cx="48" cy="43.500" r="7" fill="#22344a"/><circle cx="16" cy="43.500" r="3" fill="#fff"/><circle cx="48" cy="43.500" r="3" fill="#fff"/></svg></div>
 			</div>
 			<div id="sorry"></div>
 		</div>
 		<noscript>This game needs JavaScript.</noscript>
+		<script>
+// The engine gets every material ready for lamps, spotlights and baked light as well, and then never draws with that, because the game has only
+// a sun. In a new browser on Windows that was nine tenths of the first start. So those programs are left out here: the engine hears that they are
+// ready, and nothing is made. If one of them is ever drawn with after all, the page says so as an error, and tools/web_play.sh fails.
+(function () {
+	const gl = window.WebGL2RenderingContext && window.WebGL2RenderingContext.prototype;
+	if (!gl) {
+		return;
+	}
+	function instead(name, make) {
+		gl[name] = make(gl[name]);
+	}
+	instead('shaderSource', (real) => function (shader, text) {
+		// These two are switches of the engine's scene shader. The first is on in all it makes by itself, the second in all that suit a sun alone.
+		shader.leftOut = text.includes('#define DISABLE_REFLECTION_PROBE') && !text.includes('#define DISABLE_LIGHT_OMNI');
+		return shader.leftOut ? undefined : real.call(this, shader, text);
+	});
+	instead('compileShader', (real) => function (shader) {
+		return shader.leftOut ? undefined : real.call(this, shader);
+	});
+	instead('getShaderParameter', (real) => function (shader, what) {
+		return shader.leftOut && what === this.COMPILE_STATUS ? true : real.call(this, shader, what);
+	});
+	instead('attachShader', (real) => function (program, shader) {
+		program.leftOut = shader.leftOut;
+		return real.call(this, program, shader);
+	});
+	instead('linkProgram', (real) => function (program) {
+		return program.leftOut ? undefined : real.call(this, program);
+	});
+	instead('getProgramParameter', (real) => function (program, what) {
+		return program.leftOut ? (what === this.LINK_STATUS ? true : 0) : real.call(this, program, what);
+	});
+	instead('getUniformBlockIndex', (real) => function (program, name) {
+		return program.leftOut ? this.INVALID_INDEX : real.call(this, program, name);
+	});
+	instead('useProgram', (real) => function (program) {
+		if (!program || !program.leftOut) {
+			return real.call(this, program);
+		}
+		program.uses = (program.uses || 0) + 1; // Twice while the engine starts: it looks at what it has made, and picks up its plainest one.
+		if (program.uses === 3) {
+			console.error('This page left out a program that the game draws with.');
+		}
+		return undefined;
+	});
+}());
+		</script>
+		<script>
+// On GitHub's pages every file counts as new after each release, so a browser would fetch all of it again for one changed line. This keeps the big
+// files by what is in them. tools/export.sh writes their sums in here. Whenever anything about it fails, they simply come the ordinary way.
+const SUMS = {"index.pck": "dedb223ca809dc2a1c92", "index.programs.json": "03baf4eef3088c890594", "index.wasm": "ff9a6dd128625680e561"};
+(function () {
+	const here = new URL('.', window.location.href).href;
+	const real = window.fetch;
+	const names = window.caches && window.crypto && window.crypto.subtle ? Object.keys(SUMS) : [];
+	const as = (name) => here + name + '?' + SUMS[name];
+	const box = names.length ? window.caches.open('Car Wash Builder 2') : null;
+	window.fetch = async function (what, how) {
+		const name = names.find((one) => new URL(what.url || what, here).href === here + one);
+		const kept = name && await box.then((b) => b.match(as(name))).catch(() => null);
+		return kept || real.call(window, name ? as(name) : what, how);
+	};
+	// Once the game is going: what came from the net this time is checked and put away, and what older versions left goes.
+	window.keepFiles = async function () {
+		const b = names.length && await box;
+		for (const name of names) {
+			if (await b.match(as(name))) {
+				continue;
+			}
+			// The browser still has it from a moment ago. If it doesn't, the file isn't worth fetching twice.
+			const got = await real.call(window, as(name), { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => null);
+			const bytes = got && got.ok && await got.clone().arrayBuffer();
+			const sum = bytes && Array.from(new Uint8Array(await window.crypto.subtle.digest('SHA-256', bytes)), (n) => n.toString(16).padStart(2, '0')).join('');
+			if (sum && sum.startsWith(SUMS[name])) {
+				await b.put(as(name), got);
+			} else {
+				console.warn(name + ' could not be kept.');
+			}
+		}
+		for (const old of b ? await b.keys() : []) {
+			if (!names.some((name) => as(name) === old.url)) {
+				await b.delete(old);
+			}
+		}
+	};
+}());
+		</script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":13790568,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":12776756,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 // Every game on the same address normally shares one store in the browser, and a game that saves throws out what it doesn't know.
 // This one keeps its own, so that it and the first Car Wash Builder can't lose each other's saves.
@@ -47,10 +140,26 @@ const engine = new Engine(GODOT_CONFIG);
 
 (function () {
 	const wait = document.getElementById('wait');
-	const car = document.getElementById('car');
+	const lane = document.getElementById('lane');
+	let there = false;
+
+	function drive(part) { // How far along the car is, 0 to 1.
+		lane.style.transform = 'translateX(' + (4 + part * 90) + '%)';
+		wait.setAttribute('aria-valuenow', Math.round(part * 100));
+	}
+
+	// The game calls this when its title is on the screen. Until then the car drives on, because the first pictures take a while.
+	window.gameIsThere = function () {
+		there = true;
+		wait.remove();
+		setTimeout(() => window.keepFiles().catch(console.warn), 8000);
+	};
 
 	function sorry(err) {
 		console.error(err);
+		if (window.caches) { // Whatever was kept may be the reason.
+			window.caches.delete('Car Wash Builder 2').catch(console.warn);
+		}
 		document.getElementById('road').style.display = 'none';
 		const box = document.getElementById('sorry');
 		box.style.display = 'block';
@@ -62,13 +171,65 @@ const engine = new Engine(GODOT_CONFIG);
 		sorry('This browser is missing something the game needs: ' + missing.join(', '));
 		return;
 	}
-	engine.startGame({
+	// The graphics programs the game draws with, made side by side while the game is still coming in. By itself the engine makes them one after
+	// another, and everything waits. The browser keeps what it has made, and the engine gets it from there. This only helps where one process
+	// makes them for all pages, as in Chrome and Edge, and on the kind of computer the list was made on: tools/web_programs.py.
+	async function ready() {
+		const got = navigator.userAgentData && await fetch(GODOT_CONFIG.executable + '.programs.json');
+		const list = got && got.ok && await got.json();
+		const gl = list && list.system === navigator.userAgentData.platform && document.createElement('canvas').getContext('webgl2');
+		if (!gl) {
+			return;
+		}
+		list.extensions.forEach((name) => gl.getExtension(name)); // Exactly those the engine switches on, or the browser takes them for other programs.
+		const many = gl.getExtension('KHR_parallel_shader_compile');
+		const text = function (parts) { // Where a stretch of lines starts and how many there are, over and over.
+			let out = [];
+			for (let i = 0; i < parts.length; i += 2) {
+				out = out.concat(list.lines.slice(parts[i], parts[i] + parts[i + 1]));
+			}
+			return out.join('\n');
+		};
+		const made = list.programs.map(function (sources) {
+			const program = gl.createProgram();
+			[gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach(function (kind, i) {
+				const shader = gl.createShader(kind);
+				gl.shaderSource(shader, text(sources[i]));
+				gl.compileShader(shader);
+				gl.attachShader(program, shader);
+			});
+			gl.linkProgram(program);
+			return program;
+		});
+		while (many && !made.every((program) => gl.getProgramParameter(program, many.COMPLETION_STATUS_KHR))) {
+			await new Promise((yes) => setTimeout(yes, 30));
+		}
+		made.forEach((program) => gl.getProgramParameter(program, gl.LINK_STATUS)); // The browser only keeps a program once somebody has asked how it went.
+		const drop = gl.getExtension('WEBGL_lose_context');
+		if (drop) {
+			drop.loseContext();
+		}
+	}
+
+	const pack = GODOT_CONFIG.executable + '.pck';
+	engine.config.update({
 		onProgress: function (now, all) {
 			const part = now > 0 && all > 0 ? Math.min(now / all, 1) : 0;
-			car.style.left = (4 + part * 90) + '%';
-			wait.setAttribute('aria-valuenow', Math.round(part * 100));
+			if (part === 1) {
+				lane.className = 'last';
+			}
+			drive(part < 1 ? part * 0.7 : 1);
 		},
-	}).then(function () { wait.remove(); }, sorry);
+	});
+	Promise.all([
+		engine.init(GODOT_CONFIG.executable),
+		engine.preloadFile(pack, pack),
+		Promise.race([ready().catch(console.warn), new Promise((yes) => setTimeout(yes, 20000))]),
+	]).then(function () {
+		return engine.start({ args: ['--main-pack', pack].concat(GODOT_CONFIG.args) });
+	}).then(function () {
+		setTimeout(function () { if (!there) { window.gameIsThere(); } }, 60000);
+	}, sorry);
 }());
 		</script>
 	</body>
